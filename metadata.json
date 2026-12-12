@@ -1,0 +1,8 @@
+{
+  "name": "Our Little Universe",
+  "description": "A private two-month anniversary digital memory book celebrating Timida and Shaurya (14 October 2026 — 14 December 2026).",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
