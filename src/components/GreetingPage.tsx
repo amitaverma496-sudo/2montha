@@ -36,7 +36,7 @@ export function GreetingPage({ onEnter }: GreetingPageProps) {
             Happy Two-Month Anniversary, Timida.
           </p>
           <p>
-            From a tiny “Hii” on 3 September to making it official on 14 October and reaching two months together today, you turned ordinary days into my favourite part of every week. This little universe holds twenty-five memories I never want to forget.
+            From a tiny 'Hii' on 1 August to making it official on 14 October and reaching two months together today, you turned ordinary days into my favourite part of every week. This little universe holds twenty-five memories I never want to forget.
           </p>
         </div>
       }
