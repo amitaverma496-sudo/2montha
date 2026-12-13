@@ -1,20 +1,25 @@
 import { useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import CurvedLensCarousel from '@/components/ui/3d-curved-carousel';
 import { GreetingPage } from './components/GreetingPage';
+import { SecretSurpriseModal } from './components/SecretSurpriseModal';
 import { INITIAL_25_SLIDES } from './data/curvedSlides';
 
 export default function App() {
+  const prefersReducedMotion = useReducedMotion();
   const [entered, setEntered] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [syncTargetIndex, setSyncTargetIndex] = useState<number | undefined>(undefined);
   const [direction, setDirection] = useState<1 | -1>(1);
+  const [surpriseOpen, setSurpriseOpen] = useState(false);
+  const [surpriseAnswer, setSurpriseAnswer] = useState('');
 
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
 
   const slides = INITIAL_25_SLIDES;
   const current = slides[activeIndex] ?? slides[0];
+  const isFinalSlide = activeIndex === slides.length - 1;
 
   const handleCarouselChange = (idx: number) => {
     setDirection(idx >= activeIndex ? 1 : -1);
@@ -121,10 +126,67 @@ export default function App() {
                   </p>
                 </div>
               ) : null}
+
+              {isFinalSlide ? (
+                <div
+                  className="mt-10 flex justify-center sm:justify-start"
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <motion.button
+                    type="button"
+                    onClick={() => setSurpriseOpen(true)}
+                    animate={
+                      prefersReducedMotion
+                        ? undefined
+                        : {
+                            scale: [1, 1.025, 1],
+                            boxShadow: [
+                              '0 0 20px rgba(16, 185, 129, 0.22), inset 0 0 12px rgba(16, 185, 129, 0.08)',
+                              '0 0 38px rgba(16, 185, 129, 0.50), inset 0 0 18px rgba(16, 185, 129, 0.18)',
+                              '0 0 20px rgba(16, 185, 129, 0.22), inset 0 0 12px rgba(16, 185, 129, 0.08)',
+                            ],
+                            borderColor: [
+                              'rgba(52, 211, 153, 0.45)',
+                              'rgba(110, 231, 183, 0.90)',
+                              'rgba(52, 211, 153, 0.45)',
+                            ],
+                          }
+                    }
+                    transition={
+                      prefersReducedMotion
+                        ? undefined
+                        : {
+                            duration: 3.1,
+                            repeat: Infinity,
+                            ease: 'easeInOut',
+                          }
+                    }
+                    whileHover={prefersReducedMotion ? undefined : { y: -2, scale: 1.03 }}
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                    className="inline-flex min-h-[54px] w-full items-center justify-center rounded-full border border-emerald-400/65 bg-emerald-950/80 px-7 py-3.5 text-center text-xs font-medium tracking-[0.22em] uppercase text-[#F4F1EA] shadow-[0_0_26px_rgba(16,185,129,0.28)] transition-colors duration-300 hover:bg-emerald-900/85 focus-visible:outline-2 focus-visible:outline-emerald-400 sm:w-auto sm:px-9"
+                  >
+                    ONE LAST LITTLE SURPRISE ♡
+                  </motion.button>
+                </div>
+              ) : null}
             </motion.article>
           </AnimatePresence>
         </div>
       </section>
+
+      <SecretSurpriseModal
+        open={surpriseOpen}
+        answer={surpriseAnswer}
+        onAnswerChange={setSurpriseAnswer}
+        onClose={() => setSurpriseOpen(false)}
+        onReturnToStart={() => {
+          setSurpriseOpen(false);
+          setSurpriseAnswer('');
+          setEntered(false);
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }}
+      />
     </motion.main>
   );
 }
+
