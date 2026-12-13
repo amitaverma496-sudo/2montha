@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { AnimatedShaderBackground } from '@/components/ui/animated-shader-hero';
 import OrbitCardsHero, { type OrbitHeroCard } from '@/components/ui/orbit-cards-hero';
 import { INITIAL_25_SLIDES } from '../data/curvedSlides';
 
@@ -26,13 +27,14 @@ export function GreetingPage({ onEnter }: GreetingPageProps) {
   return (
     <OrbitCardsHero
       cards={orbitCards}
+      background={<AnimatedShaderBackground />}
       eyebrow="14 October 2026 — 14 December 2026 · Two Months of Us"
       title="To My"
       italicTitle="Favourite Person..."
       subtitle="Some stories are written in books. Ours was written in thousands of little messages."
       body={
-        <div className="space-y-3 border-t border-white/10 pt-5 text-center sm:text-left">
-          <p className="font-serif text-xl text-[#F4F1EA]">
+        <div className="space-y-3 border-t border-white/12 pt-5 text-center sm:text-left">
+          <p className="font-serif text-xl text-[#F4F1EA]/88">
             Happy Two-Month Anniversary, Timida.
           </p>
           <p>

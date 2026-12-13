@@ -347,18 +347,6 @@ export default function CurvedLensCarousel({
     let dragging = false, dragX = 0, dragPos = 0, lastX = 0, lastT = 0, flick = 0
     let raf = 0, last = 0, visible = true, current = startIdx
 
-    const resize = (w: number, h: number) => {
-      W = Math.max(1, w)
-      H = Math.max(1, h)
-      dpr = Math.min(2, window.devicePixelRatio || 1)
-      canvas.width = Math.round(W * dpr)
-      canvas.height = Math.round(H * dpr)
-      ;[cw, ch] = cardSize(W, H)
-      gap = cw * 0.14
-      gl.viewport(0, 0, canvas.width, canvas.height)
-      kick()
-    }
-
     const draw = () => {
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
@@ -383,6 +371,23 @@ export default function CurvedLensCarousel({
         gl.uniform1f(u.uShift, Math.max(-0.05, Math.min(0.05, -d * 0.035)))
         gl.drawArrays(gl.TRIANGLES, 0, mesh.length / 2)
       }
+    }
+
+    const resize = (w: number, h: number) => {
+      W = Math.max(1, w)
+      H = Math.max(1, h)
+      dpr = Math.min(2, window.devicePixelRatio || 1)
+      const nextW = Math.round(W * dpr)
+      const nextH = Math.round(H * dpr)
+      ;[cw, ch] = cardSize(W, H)
+      gap = cw * 0.14
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW
+        canvas.height = nextH
+        gl.viewport(0, 0, canvas.width, canvas.height)
+        draw()
+      }
+      kick()
     }
 
     const frame = (now: number) => {

@@ -20,6 +20,7 @@ export interface OrbitCardsHeroProps {
   ctaLabel?: string;
   onCtaClick?: () => void;
   onCardClick?: (index: number) => void;
+  background?: ReactNode;
   speed?: number;
   className?: string;
   style?: CSSProperties;
@@ -36,6 +37,7 @@ export default function OrbitCardsHero({
   ctaLabel = "Open Our 25 Memories",
   onCtaClick,
   onCardClick,
+  background,
   speed = 0.12,
   className,
   style,
@@ -53,64 +55,90 @@ export default function OrbitCardsHero({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let width = stage.clientWidth || 1024;
     let height = stage.clientHeight || 760;
+    let rx = 320;
+    let ry = 240;
+
+    const prevZ = new Int16Array(cards.length).fill(-1);
+
+    const applyDimensions = (w: number, h: number) => {
+      width = Math.max(1, w);
+      height = Math.max(1, h);
+      const isCompact = width < 640;
+      rx = isCompact ? width * 0.44 : Math.min(width * 0.43, 620);
+      ry = isCompact ? height * 0.38 : Math.min(height * 0.38, 340);
+      const cardW = isCompact ? 84 : Math.min(140, Math.max(106, Math.round(width * 0.105)));
+      const cardH = Math.round(cardW * 1.28);
+
+      // Update layout dimensions ONLY on resize, never inside requestAnimationFrame
+      for (let i = 0; i < cards.length; i++) {
+        const el = cardRefs.current[i];
+        if (!el) continue;
+        el.style.width = `${cardW}px`;
+        el.style.height = `${cardH}px`;
+      }
+    };
+
+    applyDimensions(width, height);
 
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
-      if (rect) {
-        width = Math.max(1, rect.width);
-        height = Math.max(1, rect.height);
-      }
+      if (!rect) return;
+      if (Math.abs(rect.width - width) < 2 && Math.abs(rect.height - height) < 36) return;
+      applyDimensions(rect.width, rect.height);
     });
     ro.observe(stage);
 
     let raf = 0;
     let last = performance.now();
     let angle = 0;
+    const count = cards.length;
+    const stepRad = (Math.PI * 2) / count;
 
     const updateCards = (now: number) => {
+      if (document.hidden) {
+        raf = 0;
+        return;
+      }
+
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
 
       const p = pointerRef.current;
-      p.x += (p.tx - p.x) * 0.08;
-      p.y += (p.ty - p.y) * 0.08;
+      const follow = 1 - Math.exp(-7 * dt);
+      p.x += (p.tx - p.x) * follow;
+      p.y += (p.ty - p.y) * follow;
 
       if (!reduced.matches && !dragRef.current.active) {
         const rate = p.hover ? speed * 0.35 : speed;
         angle += dt * rate;
       }
 
-      const count = cards.length;
-      const isCompact = width < 640;
-      const rx = isCompact ? width * 0.44 : Math.min(width * 0.43, 620);
-      const ry = isCompact ? height * 0.38 : Math.min(height * 0.38, 340);
-      const cardW = isCompact ? 86 : Math.min(144, Math.max(110, width * 0.11));
-      const cardH = Math.round(cardW * 1.28);
+      const baseTheta = angle + phaseOffsetRef.current;
 
       for (let i = 0; i < count; i++) {
         const el = cardRefs.current[i];
         if (!el) continue;
 
-        const theta = angle + phaseOffsetRef.current + (i / count) * Math.PI * 2;
+        const theta = baseTheta + i * stepRad;
         const cos = Math.cos(theta);
         const sin = Math.sin(theta);
 
-        // Orbit around the outer halo so center greeting stays crisp and readable
-        const x = cos * rx + p.x * (22 * (0.4 + (sin + 1) * 0.5));
-        const y = sin * ry + p.y * (14 * (0.4 + (sin + 1) * 0.5));
-
-        // Depth factor from -1 (top/back arc) to +1 (bottom/front arc)
         const depth = (sin + 1) * 0.5;
-        const scale = 0.72 + depth * 0.34;
-        const opacity = 0.28 + depth * 0.66;
-        const tiltDeg = cos * 11;
+        const parallaxFactor = 0.4 + depth;
+        const x = cos * rx + p.x * (20 * parallaxFactor);
+        const y = sin * ry + p.y * (12 * parallaxFactor);
+
+        const scale = 0.72 + depth * 0.33;
+        const opacity = 0.3 + depth * 0.64;
+        const tiltDeg = cos * 10;
         const zIdx = Math.round(1 + depth * 12);
 
-        el.style.width = `${cardW}px`;
-        el.style.height = `${cardH}px`;
-        el.style.opacity = opacity.toFixed(3);
-        el.style.zIndex = String(zIdx);
-        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)}) rotate(${tiltDeg.toFixed(2)}deg)`;
+        if (prevZ[i] !== zIdx) {
+          prevZ[i] = zIdx;
+          el.style.zIndex = String(zIdx);
+        }
+        el.style.opacity = opacity.toFixed(2);
+        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)}) rotate(${tiltDeg.toFixed(1)}deg)`;
       }
 
       if (!reduced.matches) {
@@ -118,19 +146,31 @@ export default function OrbitCardsHero({
       }
     };
 
-    raf = requestAnimationFrame(updateCards);
-
-    const onReducedChange = () => {
+    const startLoop = () => {
       cancelAnimationFrame(raf);
       last = performance.now();
       raf = requestAnimationFrame(updateCards);
     };
-    reduced.addEventListener("change", onReducedChange);
+
+    startLoop();
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      } else {
+        startLoop();
+      }
+    };
+
+    reduced.addEventListener("change", startLoop);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      reduced.removeEventListener("change", onReducedChange);
+      reduced.removeEventListener("change", startLoop);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [cards.length, speed]);
 
@@ -139,9 +179,11 @@ export default function OrbitCardsHero({
       ref={stageRef}
       aria-label="Hero"
       onPointerMove={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        pointerRef.current.tx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-        pointerRef.current.ty = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        if (e.pointerType === "mouse") {
+          const rect = e.currentTarget.getBoundingClientRect();
+          pointerRef.current.tx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+          pointerRef.current.ty = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        }
         if (dragRef.current.active) {
           const dx = e.clientX - dragRef.current.lastX;
           dragRef.current.lastX = e.clientX;
@@ -149,11 +191,15 @@ export default function OrbitCardsHero({
         }
       }}
       onPointerDown={(e) => {
+        if (e.pointerType === "touch") return;
         if ((e.target as HTMLElement).closest("button, a")) return;
         dragRef.current.active = true;
         dragRef.current.lastX = e.clientX;
       }}
       onPointerUp={() => {
+        dragRef.current.active = false;
+      }}
+      onPointerCancel={() => {
         dragRef.current.active = false;
       }}
       onPointerLeave={() => {
@@ -165,26 +211,33 @@ export default function OrbitCardsHero({
         fontFamily: '"Inter", ui-sans-serif, system-ui, sans-serif',
         ...style,
       }}
-      className={`relative flex min-h-[100svh] w-full items-center justify-center overflow-hidden bg-[#070908] px-5 py-16 text-[#F4F1EA] select-none ${
+      className={`relative flex min-h-[100svh] w-full touch-pan-y items-center justify-center overflow-hidden bg-[#070908] px-5 py-16 text-[#F4F1EA] select-none ${
         className ?? ""
       }`}
     >
-      {/* Subtle orbital ring lines & ambient emerald glow */}
+      {/* Lurking 3D Shader Background (Header Only) */}
+      {background ? (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
+          {background}
+        </div>
+      ) : null}
+
+      {/* Subtle orbital ring lines & soft framing vignette */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(16,185,129,0.14)_0%,rgba(6,78,59,0.06)_38%,transparent_72%)]"
+        className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(circle_at_50%_50%,rgba(16,185,129,0.04)_0%,rgba(7,9,8,0.18)_54%,rgba(7,9,8,0.58)_100%)]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[74svh] w-[86vw] max-w-[1240px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-white/[0.05]"
+        className="pointer-events-none absolute left-1/2 top-1/2 z-[1] h-[74svh] w-[86vw] max-w-[1240px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-white/[0.06]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[54svh] w-[62vw] max-w-[880px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-emerald-400/[0.06]"
+        className="pointer-events-none absolute left-1/2 top-1/2 z-[1] h-[54svh] w-[62vw] max-w-[880px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-emerald-400/[0.09]"
       />
 
       {/* Orbiting Cards Ring */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
         {cards.map((card, i) => (
           <button
             key={card.id}
@@ -200,15 +253,21 @@ export default function OrbitCardsHero({
               pointerRef.current.hover = false;
             }}
             aria-label={card.title}
-            className="pointer-events-auto group absolute left-1/2 top-1/2 overflow-hidden rounded-xl border border-white/15 bg-[#111513] shadow-[0_20px_50px_rgba(0,0,0,0.65)] transition-[border-color,box-shadow] duration-300 hover:border-emerald-400/60 hover:shadow-[0_24px_60px_rgba(16,185,129,0.22)] focus-visible:outline-2 focus-visible:outline-emerald-400"
+            style={{
+              willChange: "transform, opacity",
+              backfaceVisibility: "hidden",
+            }}
+            className="pointer-events-auto group absolute left-1/2 top-1/2 overflow-hidden rounded-xl border border-white/15 bg-[#111513] shadow-md shadow-black/55 transition-[border-color] duration-200 hover:border-emerald-400/70 focus-visible:outline-2 focus-visible:outline-emerald-400"
           >
             <img
               src={card.image}
               alt={card.title}
               draggable={false}
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+              decoding="async"
+              loading="eager"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-2.5 text-left opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-2.5 text-left opacity-0 transition-opacity duration-200 group-hover:opacity-100">
               {card.subtitle ? (
                 <p className="truncate font-mono text-[9px] tracking-wider uppercase text-[#D4AF37]">
                   {card.subtitle}
@@ -222,9 +281,9 @@ export default function OrbitCardsHero({
         ))}
       </div>
 
-      {/* Center Hero Copy Safe Backdrop & Greeting */}
-      <div className="relative z-20 mx-auto flex w-full max-w-2xl flex-col items-center rounded-3xl bg-[#070908]/80 px-6 py-9 text-center shadow-[0_0_90px_40px_rgba(7,9,8,0.92)] backdrop-blur-md sm:px-12 sm:py-12">
-        <p className="font-mono text-[11px] tracking-[0.26em] uppercase text-[#D4AF37]">
+      {/* Translucent Center Hero Copy (no backdrop-blur over animated WebGL for locked 60fps) */}
+      <div className="relative z-20 mx-auto flex w-full max-w-2xl flex-col items-center rounded-3xl border border-emerald-400/20 bg-[radial-gradient(ellipse_at_center,rgba(7,9,8,0.54)_0%,rgba(7,9,8,0.30)_100%)] px-6 py-9 text-center shadow-[0_18px_50px_rgba(0,0,0,0.45)] sm:px-12 sm:py-12">
+        <p className="font-mono text-[11px] tracking-[0.26em] uppercase text-[#D4AF37]/92 drop-shadow-[0_1px_10px_rgba(0,0,0,0.85)]">
           {eyebrow}
         </p>
 
@@ -232,10 +291,10 @@ export default function OrbitCardsHero({
           style={{
             fontFamily: '"Newsreader", "Cormorant Garamond", Georgia, serif',
           }}
-          className="mt-4 text-4xl font-medium tracking-tight leading-[1.06] text-[#F4F1EA] sm:text-6xl"
+          className="mt-4 text-4xl font-medium tracking-tight leading-[1.06] text-[#F4F1EA]/88 drop-shadow-[0_2px_16px_rgba(0,0,0,0.85)] sm:text-6xl"
         >
           {title}{" "}
-          <span className="font-normal italic text-emerald-300">
+          <span className="font-normal italic text-emerald-300/90">
             {italicTitle}
           </span>
         </h1>
@@ -244,13 +303,13 @@ export default function OrbitCardsHero({
           style={{
             fontFamily: '"Newsreader", "Cormorant Garamond", Georgia, serif',
           }}
-          className="mt-4 max-w-lg text-lg italic leading-relaxed text-[#D8DDD9] sm:text-2xl"
+          className="mt-4 max-w-lg text-lg italic leading-relaxed text-[#D8DDD9]/82 drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)] sm:text-2xl"
         >
           {subtitle}
         </p>
 
         {body ? (
-          <div className="mt-6 max-w-lg text-left text-sm leading-7 text-[#C8D0CA] sm:text-[15px]">
+          <div className="mt-6 max-w-lg text-left text-sm leading-7 text-[#C8D0CA]/84 drop-shadow-[0_1px_10px_rgba(0,0,0,0.85)] sm:text-[15px]">
             {body}
           </div>
         ) : null}
@@ -260,7 +319,7 @@ export default function OrbitCardsHero({
             style={{
               fontFamily: '"Newsreader", "Cormorant Garamond", Georgia, serif',
             }}
-            className="mt-5 text-base italic text-[#D4AF37]"
+            className="mt-5 text-base italic text-[#D4AF37]/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.85)]"
           >
             {signature}
           </p>
@@ -270,7 +329,7 @@ export default function OrbitCardsHero({
           <button
             type="button"
             onClick={onCtaClick}
-            className="mt-8 inline-flex min-h-[48px] items-center justify-center rounded-full border border-emerald-400/50 bg-emerald-950/80 px-8 py-3.5 text-xs font-medium tracking-[0.22em] uppercase text-[#F4F1EA] shadow-[0_0_32px_rgba(16,185,129,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-900/85 hover:shadow-[0_0_44px_rgba(16,185,129,0.38)] focus-visible:outline-2 focus-visible:outline-emerald-400"
+            className="mt-8 inline-flex min-h-[48px] items-center justify-center rounded-full border border-emerald-400/55 bg-emerald-950/68 px-8 py-3.5 text-xs font-medium tracking-[0.22em] uppercase text-[#F4F1EA]/95 shadow-[0_0_26px_rgba(16,185,129,0.22)] transition-transform duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-900/78 focus-visible:outline-2 focus-visible:outline-emerald-400"
           >
             {ctaLabel}
           </button>
