@@ -25,7 +25,7 @@ export interface HeroProps {
   className?: string;
 }
 
-// Tuned emerald/obsidian/gold shader optimized for smooth 60fps on mobile & desktop GPUs.
+// Layered 3D emerald aroma & lurking mist shader (domain-warped FBM, tuned for 60fps).
 const EMERALD_SHADER_SOURCE = `#version 300 es
 precision mediump float;
 out vec4 O;
@@ -55,58 +55,54 @@ float noise(in vec2 p) {
 
 float fbm(vec2 p) {
   float t = 0.0;
-  float a = 0.55;
-  mat2 m = mat2(1.0, -0.5, 0.2, 1.2);
+  float a = 0.52;
+  mat2 m = mat2(1.0, -0.45, 0.25, 1.15);
   for (int i = 0; i < 3; i++) {
     t += a * noise(p);
-    p *= 2.0 * m;
+    p *= 2.02 * m;
     a *= 0.5;
-  }
-  return t;
-}
-
-float clouds(vec2 p) {
-  float d = 1.0;
-  float t = 0.0;
-  for (int i = 0; i < 2; i++) {
-    float fi = float(i);
-    float a = d * fbm(fi * 10.0 + p.x * 0.22 + 0.22 * (1.0 + fi) * p.y + d + fi * fi + p);
-    t = mix(t, d, a);
-    d = a;
-    p *= 2.0 / (fi + 1.0);
   }
   return t;
 }
 
 void main(void) {
   vec2 uv = (FC - 0.5 * R) / max(MN, 1.0);
-  vec2 st = uv * vec2(2.0, 1.0);
-  vec3 col = vec3(0.0);
+  vec2 p = uv * 1.45;
+  float t = T * 0.22;
 
-  float bg = clouds(vec2(st.x + T * 0.22, -st.y));
-  uv *= 1.0 - 0.20 * (sin(T * 0.16) * 0.5 + 0.5);
+  // Domain-warped 3D aroma & billowing emerald mist layers
+  vec2 q = vec2(
+    fbm(p + vec2(t * 0.45, -t * 0.28)),
+    fbm(p + vec2(5.2, 1.3) + vec2(-t * 0.32, t * 0.24))
+  );
 
-  vec3 emeraldCore = vec3(0.06, 0.72, 0.48);
-  vec3 jadeGlow = vec3(0.22, 0.94, 0.65);
-  vec3 goldHint = vec3(0.83, 0.69, 0.22);
-  vec3 cloudTint = vec3(bg * 0.04, bg * 0.28, bg * 0.17);
+  vec2 warp = p + 1.85 * q + vec2(1.7, 9.2) + vec2(0.18 * t, -0.26 * t);
+  float mist = fbm(warp);
+  float wisp = fbm(warp * 1.45 - vec2(0.0, t * 0.55) + 0.65 * q);
 
-  for (int idx = 1; idx < 8; idx++) {
-    float i = float(idx);
-    uv += 0.11 * cos(i * vec2(0.1 + 0.01 * i, 0.8) + i * i + T * 0.26 + 0.1 * uv.x);
-    vec2 p = uv;
-    float d = length(p);
-    vec3 tint = mix(emeraldCore, jadeGlow, 0.5 + 0.5 * sin(i * 0.9 + T * 0.2));
-    tint = mix(tint, goldHint, 0.15 * (0.5 + 0.5 * cos(i * 1.7)));
-    col += 0.0024 / max(d, 0.018) * tint;
-    float b = noise(i + p + bg * 1.731);
-    col += 0.0032 * b / max(length(max(p, vec2(b * p.x * 0.02, p.y))), 0.025) * mix(emeraldCore, jadeGlow, 0.65);
-    col = mix(col, cloudTint, clamp(d * 0.92, 0.0, 1.0));
-  }
+  // Shape volumetric mist ridges and deep lurking depth
+  float body = smoothstep(0.22, 0.88, mist);
+  float crest = smoothstep(0.46, 0.96, mist * 0.62 + wisp * 0.48);
+  float swirl = clamp(length(q) * 0.62, 0.0, 1.0);
 
   vec3 obsidian = vec3(0.027, 0.035, 0.031);
-  col = mix(obsidian, col, 0.92);
-  col = col / (1.0 + col * 0.30);
+  vec3 deepJade = vec3(0.024, 0.26, 0.18);
+  vec3 emeraldMist = vec3(0.06, 0.68, 0.46);
+  vec3 brightAroma = vec3(0.22, 0.92, 0.63);
+  vec3 goldWhisper = vec3(0.83, 0.69, 0.22);
+
+  vec3 col = obsidian;
+  col = mix(col, deepJade, body * 0.82);
+  col = mix(col, emeraldMist, smoothstep(0.28, 0.85, swirl * 0.55 + body * 0.55) * 0.72);
+  col += brightAroma * (crest * crest * 0.42);
+  col += goldWhisper * (pow(crest, 3.0) * 0.14);
+
+  // Subtle breathing depth vignette so mist lurks gracefully around the frame and behind text
+  float radial = length(uv * vec2(0.85, 1.05));
+  float breathe = 0.92 + 0.08 * sin(T * 0.35);
+  col *= mix(1.06, 0.52, smoothstep(0.25, 1.25, radial)) * breathe;
+  col = max(col, obsidian);
+
   O = vec4(col, 1.0);
 }`;
 
