@@ -2,11 +2,13 @@ import { useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import CurvedLensCarousel from '@/components/ui/3d-curved-carousel';
 import { GreetingPage } from './components/GreetingPage';
+import { PasswordGate } from './components/PasswordGate';
 import { SecretSurpriseModal } from './components/SecretSurpriseModal';
 import { INITIAL_25_SLIDES } from './data/curvedSlides';
 
 export default function App() {
   const prefersReducedMotion = useReducedMotion();
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [entered, setEntered] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [syncTargetIndex, setSyncTargetIndex] = useState<number | undefined>(undefined);
@@ -32,6 +34,19 @@ export default function App() {
     setActiveIndex(next);
     setSyncTargetIndex(next);
   };
+
+  if (!sessionToken) {
+    return (
+      <main className="min-h-screen w-full bg-[#070908] text-[#F4F1EA]">
+        <PasswordGate
+          onUnlock={(token) => {
+            setSessionToken(token);
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }}
+        />
+      </main>
+    );
+  }
 
   if (!entered) {
     return (
