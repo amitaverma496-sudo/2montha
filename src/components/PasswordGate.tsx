@@ -11,6 +11,8 @@ export function PasswordGate({ onUnlock }: PasswordGateProps) {
   const prefersReducedMotion = useReducedMotion();
   const [statusLoading, setStatusLoading] = useState(true);
   const [configured, setConfigured] = useState(true);
+  const [canClaim, setCanClaim] = useState(false);
+  const [apiAvailable, setApiAvailable] = useState(true);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -20,17 +22,23 @@ export function PasswordGate({ onUnlock }: PasswordGateProps) {
     let active = true;
     fetch('/api/auth/status', { cache: 'no-store' })
       .then(async (res) => {
-        if (!res.ok) throw new Error('Unable to check access status.');
-        return (await res.json()) as { configured?: boolean };
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          throw new Error('Auth API unavailable');
+        }
+        return (await res.json()) as { configured?: boolean; canClaim?: boolean };
       })
       .then((data) => {
         if (!active) return;
-        setConfigured(Boolean(data.configured));
+        const isConfigured = Boolean(data.configured);
+        setApiAvailable(true);
+        setConfigured(isConfigured);
+        setCanClaim(!isConfigured && Boolean(data.canClaim));
         setStatusLoading(false);
       })
       .catch(() => {
         if (!active) return;
-        setConfigured(true);
+        setApiAvailable(false);
         setStatusLoading(false);
       });
 
@@ -43,7 +51,8 @@ export function PasswordGate({ onUnlock }: PasswordGateProps) {
     e.preventDefault();
     if (submitting || statusLoading) return;
 
-    if (password.length === 0) {
+    const trimmed = password.trim();
+    if (trimmed.length === 0) {
       setError('Please enter the passcode.');
       return;
     }
@@ -57,13 +66,30 @@ export function PasswordGate({ onUnlock }: PasswordGateProps) {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password: trimmed }),
       });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setError(
+          'Passcode verification endpoint is not reachable here. Ensure the backend server is running and SITE_PASSCODE is configured.'
+        );
+        setSubmitting(false);
+        return;
+      }
 
       const data = (await res.json().catch(() => ({}))) as {
         token?: string;
         error?: string;
       };
+
+      if (res.status === 409) {
+        setConfigured(false);
+        setCanClaim(true);
+        setError('Passcode is not set yet. Enter your chosen passcode below to set it now.');
+        setSubmitting(false);
+        return;
+      }
 
       if (!res.ok || !data.token) {
         setError(data.error || 'Incorrect passcode. Please try again.');
@@ -79,6 +105,8 @@ export function PasswordGate({ onUnlock }: PasswordGateProps) {
       setSubmitting(false);
     }
   };
+
+  const needsHostingEnv = !statusLoading && apiAvailable && !configured && !canClaim;
 
   return (
     <section
@@ -113,6 +141,18 @@ export function PasswordGate({ onUnlock }: PasswordGateProps) {
         {statusLoading ? (
           <div className="py-10">
             <p className="text-sm text-[#C8D0CA]">Preparing private entrance...</p>
+          </div>
+        ) : !apiAvailable || needsHostingEnv ? (
+          <div className="mt-4 space-y-3">
+            <h1
+              style={{ fontFamily: '"Newsreader", "Cormorant Garamond", Georgia, serif' }}
+              className="text-3xl font-medium tracking-tight text-[#F4F1EA]/92 sm:text-4xl"
+            >
+              Passcode Setup Needed
+            </h1>
+            <p className="mx-auto max-w-xs text-sm leading-6 text-[#C8D0CA]/85">
+              Set <span className="font-mono text-emerald-300">SITE_PASSCODE</span> in your hosting environment variables (or Secrets) and redeploy so the private gate can verify access.
+            </p>
           </div>
         ) : (
           <>

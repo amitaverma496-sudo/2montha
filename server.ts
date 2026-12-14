@@ -138,7 +138,7 @@ async function startServer() {
     const envPasscode = getConfiguredEnvPasscode();
     const configured = Boolean(envPasscode) || claimedCredential !== null;
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ configured });
+    res.json({ configured, canClaim: !configured });
   });
 
   app.post('/api/auth/claim', (req: Request, res: Response) => {
@@ -157,8 +157,9 @@ async function startServer() {
       return;
     }
 
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (password.trim().length === 0 || password.length > 128) {
+    const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+    const password = rawPassword.trim();
+    if (password.length === 0 || password.length > 128) {
       res.status(400).json({ error: 'Please enter a valid passcode.' });
       return;
     }
@@ -188,7 +189,8 @@ async function startServer() {
       return;
     }
 
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+    const password = rawPassword.trim();
     if (password.length === 0 || password.length > 128) {
       res.status(400).json({ error: 'Please enter the passcode.' });
       return;
